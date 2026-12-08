@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f766e" />
+      <stop offset="100%" stop-color="#0d5c56" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bgGrad)" />
+  <rect x="28" y="28" width="456" height="456" rx="88" fill="none" stroke="#5eead4" stroke-opacity="0.28" stroke-width="4" />
+  <!-- Ledger sheet -->
+  <rect x="128" y="132" width="256" height="272" rx="28" fill="#ffffff" fill-opacity="0.14" stroke="#ffffff" stroke-width="14" />
+  <!-- Horizontal accounting lines -->
+  <line x1="176" y1="306" x2="336" y2="306" stroke="#ffffff" stroke-width="16" stroke-linecap="round" />
+  <line x1="176" y1="352" x2="288" y2="352" stroke="#99f6e4" stroke-width="16" stroke-linecap="round" />
+  <!-- Agricultural sprout emblem -->
+  <path d="M256 266 V178" stroke="#ffffff" stroke-width="16" stroke-linecap="round" />
+  <path d="M256 218 C256 176 208 164 176 174 C176 216 214 240 256 218 Z" fill="#99f6e4" />
+  <path d="M256 196 C256 154 304 142 336 152 C336 194 298 218 256 196 Z" fill="#ffffff" />
+</svg>

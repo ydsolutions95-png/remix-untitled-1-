@@ -1,0 +1,954 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'ydsolutions95@gmail.com';
+    }
+
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function userData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function hasActiveRole(allowedRoles) {
+      return isSignedIn()
+        && exists(userDocPath(request.auth.uid))
+        && userData().status == 'active'
+        && userData().role in allowedRoles;
+    }
+
+    function belongsToTenant(orgId) {
+      return isSignedIn()
+        && orgId is string
+        && orgId.size() >= 1
+        && orgId.size() <= 64
+        && (
+          isBootstrappedAdmin()
+          || (
+            exists(userDocPath(request.auth.uid))
+            && userData().status == 'active'
+            && (
+              userData().orgId == orgId
+              || ('allowedOrgIds' in userData() && orgId in userData().allowedOrgIds)
+            )
+          )
+        );
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || hasActiveRole(['SYSTEM_ADMIN', 'AGENCY_MANAGER']);
+    }
+
+    function isStaffReader() {
+      return isBootstrappedAdmin() || hasActiveRole([
+        'SYSTEM_ADMIN', 'AGENCY_MANAGER', 'BRANCH_MANAGER',
+        'RECEIVING_CLERK', 'SALES_CLERK', 'INVENTORY_MANAGER',
+        'PURCHASING_MANAGER', 'PURCHASING_CLERK', 'SALES_MANAGER',
+        'STOREKEEPER', 'INVENTORY_AUDITOR', 'FINANCE_REVIEWER',
+        'ACCOUNTANT', 'CASHIER', 'LOANS_OFFICER',
+        'SETTLEMENTS_OFFICER', 'BROKERS_OFFICER', 'AUDITOR', 'READ_ONLY'
+      ]);
+    }
+
+    function isStaffWriter() {
+      return isBootstrappedAdmin() || hasActiveRole([
+        'SYSTEM_ADMIN', 'AGENCY_MANAGER', 'BRANCH_MANAGER',
+        'RECEIVING_CLERK', 'SALES_CLERK', 'INVENTORY_MANAGER',
+        'PURCHASING_MANAGER', 'PURCHASING_CLERK', 'SALES_MANAGER',
+        'STOREKEEPER', 'INVENTORY_AUDITOR', 'FINANCE_REVIEWER',
+        'ACCOUNTANT', 'CASHIER', 'LOANS_OFFICER',
+        'SETTLEMENTS_OFFICER', 'BROKERS_OFFICER'
+      ]);
+    }
+
+    function isPosterRole() {
+      return isBootstrappedAdmin() || hasActiveRole([
+        'SYSTEM_ADMIN', 'AGENCY_MANAGER', 'BRANCH_MANAGER',
+        'PURCHASING_MANAGER', 'SALES_MANAGER', 'INVENTORY_MANAGER',
+        'FINANCE_REVIEWER', 'ACCOUNTANT', 'CASHIER', 'SETTLEMENTS_OFFICER'
+      ]);
+    }
+
+    function canWriteConsignments() {
+      return isAdmin() || hasActiveRole(['BRANCH_MANAGER', 'RECEIVING_CLERK']);
+    }
+
+    function canWriteInventory() {
+      return isAdmin() || hasActiveRole([
+        'BRANCH_MANAGER', 'INVENTORY_MANAGER', 'STOREKEEPER', 'INVENTORY_AUDITOR',
+        'PURCHASING_MANAGER', 'PURCHASING_CLERK', 'SALES_MANAGER', 'SALES_CLERK',
+        'CASHIER', 'FINANCE_REVIEWER', 'RECEIVING_CLERK', 'LOANS_OFFICER', 'ACCOUNTANT'
+      ]);
+    }
+
+    function canWriteWarehouseOps() {
+      return isAdmin() || hasActiveRole([
+        'BRANCH_MANAGER', 'INVENTORY_MANAGER', 'STOREKEEPER', 'INVENTORY_AUDITOR',
+        'PURCHASING_MANAGER', 'SALES_MANAGER', 'ACCOUNTANT'
+      ]);
+    }
+
+    function canWritePurchasing() {
+      return isAdmin() || hasActiveRole([
+        'BRANCH_MANAGER', 'PURCHASING_MANAGER', 'PURCHASING_CLERK',
+        'INVENTORY_MANAGER', 'STOREKEEPER', 'ACCOUNTANT', 'FINANCE_REVIEWER'
+      ]);
+    }
+
+    function canWriteCommercialSales() {
+      return isAdmin() || hasActiveRole([
+        'BRANCH_MANAGER', 'SALES_MANAGER', 'SALES_CLERK', 'CASHIER',
+        'STOREKEEPER', 'INVENTORY_MANAGER', 'ACCOUNTANT', 'FINANCE_REVIEWER'
+      ]);
+    }
+
+    function canWriteInvoices() {
+      return isAdmin() || hasActiveRole([
+        'BRANCH_MANAGER', 'SALES_MANAGER', 'SALES_CLERK', 'ACCOUNTANT', 'BROKERS_OFFICER', 'SETTLEMENTS_OFFICER'
+      ]);
+    }
+
+    function canWriteVouchers() {
+      return isAdmin() || hasActiveRole(['BRANCH_MANAGER', 'ACCOUNTANT', 'CASHIER']);
+    }
+
+    function canWriteLoans() {
+      return isAdmin() || hasActiveRole([
+        'BRANCH_MANAGER', 'LOANS_OFFICER', 'ACCOUNTANT', 'SETTLEMENTS_OFFICER'
+      ]);
+    }
+
+    function canWriteSettlements() {
+      return isAdmin() || hasActiveRole(['BRANCH_MANAGER', 'SETTLEMENTS_OFFICER', 'ACCOUNTANT']);
+    }
+
+    function canCreateJournalEntry() {
+      return isPosterRole() || hasActiveRole(['LOANS_OFFICER', 'PURCHASING_CLERK', 'SALES_CLERK', 'STOREKEEPER']);
+    }
+
+    function canUpdateJournalEntry() {
+      return isPosterRole();
+    }
+
+    function isValidOrgBase(data) {
+      return data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 64
+        && (!('branchId' in data) || data.branchId == null || (data.branchId is string && data.branchId.size() <= 128))
+        && (!('schemaVersion' in data) || data.schemaVersion is number)
+        && data.createdBy is string && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSoftDeleteFields(data) {
+      return (!('deletedAt' in data) || data.deletedAt == null || (data.deletedAt is string && data.deletedAt.size() <= 64))
+        && (!('deletedBy' in data) || data.deletedBy == null || (data.deletedBy is string && data.deletedBy.size() <= 128))
+        && (!('deletionReason' in data) || data.deletionReason == null || (data.deletionReason is string && data.deletionReason.size() <= 300));
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'status', 'orgId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'role', 'status', 'branch', 'branchId', 'orgId',
+          'allowedOrgIds', 'allowedBranchIds', 'allowedWarehouseIds',
+          'maxDiscountPercent', 'maxApprovalAmount', 'customPermissions', 'customShortcuts',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() <= 128
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && data.role in [
+          'SYSTEM_ADMIN', 'AGENCY_MANAGER', 'BRANCH_MANAGER',
+          'RECEIVING_CLERK', 'SALES_CLERK', 'INVENTORY_MANAGER',
+          'PURCHASING_MANAGER', 'PURCHASING_CLERK', 'SALES_MANAGER',
+          'STOREKEEPER', 'INVENTORY_AUDITOR', 'FINANCE_REVIEWER',
+          'ACCOUNTANT', 'CASHIER', 'LOANS_OFFICER',
+          'SETTLEMENTS_OFFICER', 'BROKERS_OFFICER', 'AUDITOR', 'READ_ONLY'
+        ]
+        && data.status in ['active', 'inactive', 'suspended']
+        && (!('branch' in data) || (data.branch is string && data.branch.size() <= 100))
+        && (!('branchId' in data) || (data.branchId is string && data.branchId.size() <= 128))
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 64
+        && (!('allowedOrgIds' in data) || (data.allowedOrgIds is list && data.allowedOrgIds.size() <= 20))
+        && (!('allowedBranchIds' in data) || (data.allowedBranchIds is list && data.allowedBranchIds.size() <= 50))
+        && (!('allowedWarehouseIds' in data) || (data.allowedWarehouseIds is list && data.allowedWarehouseIds.size() <= 50))
+        && (!('maxDiscountPercent' in data) || data.maxDiscountPercent == null || (data.maxDiscountPercent is number && data.maxDiscountPercent >= 0 && data.maxDiscountPercent <= 100))
+        && (!('maxApprovalAmount' in data) || data.maxApprovalAmount == null || (data.maxApprovalAmount is number && data.maxApprovalAmount >= 0))
+        && (!('customPermissions' in data) || (data.customPermissions is list && data.customPermissions.size() <= 60 && (data.customPermissions.size() == 0 || data.customPermissions[0] is string)))
+        && (!('customShortcuts' in data) || (data.customShortcuts is list && data.customShortcuts.size() <= 30 && (data.customShortcuts.size() == 0 || data.customShortcuts[0] is string)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 180
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCompany(data) {
+      return data.keys().hasAll(['id', 'orgId', 'code', 'name', 'defaultCurrencyCode', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'orgId', 'code', 'name', 'taxNo', 'phone', 'address', 'defaultCurrencyCode',
+          'enableInvoiceFees', 'allowEditInvoiceFees', 'defaultInvoiceFee', 'showInvoiceLineDate',
+          'postWithdrawalsAsLumpSum', 'showCollectorsInCashboxes', 'enterKeyNavigation', 'autoPostEntries',
+          'mainCashboxAccountId', 'cashShortageAccountId', 'cashSurplusAccountId',
+          'invoiceExpenseRules', 'backupSchedule',
+          'defaultInventoryValuationMethod', 'allowNegativeCommercialStock',
+          'autoReserveOnSalesOrder', 'requireGrnBeforePurchaseInvoice',
+          'defaultCommercialInventoryAccountId', 'defaultCommercialApAccountId',
+          'defaultGrniAccountId', 'defaultCommercialSalesAccountId',
+          'defaultSalesReturnAccountId', 'defaultCogsAccountId', 'defaultInventoryVarianceAccountId',
+          'enableCommercialLineDiscount', 'enableCommercialLineTax',
+          'defaultDocumentFromDate', 'defaultDocumentToDate',
+          'isActive', 'schemaVersion', 'createdBy', 'createdAt', 'updatedAt',
+          'deletedAt', 'deletedBy', 'deletionReason'
+        ])
+        && isValidOrgBase(data) && isValidSoftDeleteFields(data)
+        && data.id == data.orgId
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && (!('taxNo' in data) || (data.taxNo is string && data.taxNo.size() <= 64))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && (!('address' in data) || (data.address is string && data.address.size() <= 240))
+        && data.defaultCurrencyCode is string && data.defaultCurrencyCode.size() >= 2 && data.defaultCurrencyCode.size() <= 10
+        && (!('enableInvoiceFees' in data) || data.enableInvoiceFees is bool)
+        && (!('allowEditInvoiceFees' in data) || data.allowEditInvoiceFees is bool)
+        && (!('defaultInvoiceFee' in data) || (data.defaultInvoiceFee is number && data.defaultInvoiceFee >= 0))
+        && (!('showInvoiceLineDate' in data) || data.showInvoiceLineDate is bool)
+        && (!('postWithdrawalsAsLumpSum' in data) || data.postWithdrawalsAsLumpSum is bool)
+        && (!('showCollectorsInCashboxes' in data) || data.showCollectorsInCashboxes is bool)
+        && (!('enterKeyNavigation' in data) || data.enterKeyNavigation is bool)
+        && (!('autoPostEntries' in data) || data.autoPostEntries is bool)
+        && (!('mainCashboxAccountId' in data) || (data.mainCashboxAccountId is string && data.mainCashboxAccountId.size() <= 128))
+        && (!('cashShortageAccountId' in data) || (data.cashShortageAccountId is string && data.cashShortageAccountId.size() <= 128))
+        && (!('cashSurplusAccountId' in data) || (data.cashSurplusAccountId is string && data.cashSurplusAccountId.size() <= 128))
+        && (!('invoiceExpenseRules' in data) || (data.invoiceExpenseRules is list && data.invoiceExpenseRules.size() <= 10 && (data.invoiceExpenseRules.size() == 0 || data.invoiceExpenseRules[0] is map)))
+        && (!('backupSchedule' in data) || data.backupSchedule is map)
+        && (!('defaultInventoryValuationMethod' in data) || data.defaultInventoryValuationMethod in ['moving_avg', 'fifo'])
+        && (!('allowNegativeCommercialStock' in data) || data.allowNegativeCommercialStock is bool)
+        && (!('autoReserveOnSalesOrder' in data) || data.autoReserveOnSalesOrder is bool)
+        && (!('requireGrnBeforePurchaseInvoice' in data) || data.requireGrnBeforePurchaseInvoice is bool)
+        && (!('defaultCommercialInventoryAccountId' in data) || (data.defaultCommercialInventoryAccountId is string && data.defaultCommercialInventoryAccountId.size() <= 128))
+        && (!('defaultCommercialApAccountId' in data) || (data.defaultCommercialApAccountId is string && data.defaultCommercialApAccountId.size() <= 128))
+        && (!('defaultGrniAccountId' in data) || (data.defaultGrniAccountId is string && data.defaultGrniAccountId.size() <= 128))
+        && (!('defaultCommercialSalesAccountId' in data) || (data.defaultCommercialSalesAccountId is string && data.defaultCommercialSalesAccountId.size() <= 128))
+        && (!('defaultSalesReturnAccountId' in data) || (data.defaultSalesReturnAccountId is string && data.defaultSalesReturnAccountId.size() <= 128))
+        && (!('defaultCogsAccountId' in data) || (data.defaultCogsAccountId is string && data.defaultCogsAccountId.size() <= 128))
+        && (!('defaultInventoryVarianceAccountId' in data) || (data.defaultInventoryVarianceAccountId is string && data.defaultInventoryVarianceAccountId.size() <= 128))
+        && (!('enableCommercialLineDiscount' in data) || data.enableCommercialLineDiscount is bool)
+        && (!('enableCommercialLineTax' in data) || data.enableCommercialLineTax is bool)
+        && (!('defaultDocumentFromDate' in data) || (data.defaultDocumentFromDate is string && data.defaultDocumentFromDate.size() <= 32))
+        && (!('defaultDocumentToDate' in data) || (data.defaultDocumentToDate is string && data.defaultDocumentToDate.size() <= 32))
+        && data.isActive is bool;
+    }
+
+    function isValidBranch(data) {
+      return data.keys().hasAll(['id', 'orgId', 'code', 'name', 'isMain', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'code', 'name', 'city', 'warehouseName', 'isMain', 'isActive', 'schemaVersion', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt', 'deletedBy', 'deletionReason'])
+        && isValidOrgBase(data) && isValidSoftDeleteFields(data)
+        && data.id is string && data.id.size() >= 1 && data.id.size() <= 128
+        && data.code is string && data.code.size() >= 1 && data.code.size() <= 32
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && (!('city' in data) || (data.city is string && data.city.size() <= 100))
+        && (!('warehouseName' in data) || (data.warehouseName is string && data.warehouseName.size() <= 160))
+        && data.isMain is bool
+        && data.isActive is bool;
+    }
+
+    function isValidSchemaMigration(data) {
+      return data.keys().hasAll(['id', 'orgId', 'version', 'name', 'description', 'appliedAt', 'appliedBy', 'affectedCount', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'version', 'name', 'description', 'appliedAt', 'appliedBy', 'affectedCount', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidOrgBase(data)
+        && data.version is number && data.version >= 1
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 300
+        && data.appliedAt is string && data.appliedAt.size() <= 64
+        && data.appliedBy is string && data.appliedBy.size() <= 120
+        && data.affectedCount is number && data.affectedCount >= 0
+        && data.status == 'applied';
+    }
+
+    function isValidCurrency(data) {
+      return data.keys().hasAll(['code', 'name', 'symbol', 'exchangeRate', 'isDefault', 'isActive', 'orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'code', 'name', 'symbol', 'fractionName', 'exchangeRate', 'isDefault', 'isActive', 'orgId', 'branchId', 'schemaVersion', 'createdBy', 'createdAt', 'updatedAt', 'deletedAt', 'deletedBy', 'deletionReason'])
+        && isValidOrgBase(data) && isValidSoftDeleteFields(data)
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 10
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.symbol is string && data.symbol.size() >= 1 && data.symbol.size() <= 16
+        && (!('fractionName' in data) || (data.fractionName is string && data.fractionName.size() <= 40))
+        && data.exchangeRate is number && data.exchangeRate > 0
+        && data.isDefault is bool
+        && data.isActive is bool;
+    }
+
+    function isValidMasterRecord(data) {
+      return data.keys().hasAll(['orgId', 'name', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().size() <= 45
+        && isValidOrgBase(data) && isValidSoftDeleteFields(data)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160;
+    }
+
+    function isValidFinancialDoc(data) {
+      return data.keys().hasAll(['orgId', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().size() <= 55
+        && isValidOrgBase(data) && isValidSoftDeleteFields(data)
+        && data.status in ['draft', 'pending_review', 'approved', 'posted', 'cancelled', 'reversed'];
+    }
+
+    function isValidCommercialDoc(data) {
+      return data.keys().hasAll(['orgId', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().size() <= 70
+        && isValidOrgBase(data) && isValidSoftDeleteFields(data)
+        && (!('status' in data) || data.status in [
+          'draft', 'pending_review', 'approved', 'posted', 'cancelled', 'reversed',
+          'partially_received', 'received', 'partially_delivered', 'delivered', 'invoiced', 'converted',
+          'in_transit', 'counted', 'active', 'partially_consumed', 'consumed', 'released', 'exhausted',
+          'closed', 'rejected', 'completed'
+        ]);
+    }
+
+    function isValidRecurringTemplate(data) {
+      return data.keys().hasAll([
+        'id', 'orgId', 'name', 'kind', 'frequency', 'intervalCount',
+        'startDate', 'nextRunDate', 'currencyCode', 'exchangeRate', 'isActive',
+        'createdBy', 'createdAt', 'updatedAt'
+      ])
+        && data.keys().size() <= 40
+        && isValidOrgBase(data) && isValidSoftDeleteFields(data)
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.kind in ['journal_entry', 'receipt_voucher', 'payment_voucher']
+        && data.frequency in ['daily', 'weekly', 'monthly', 'quarterly', 'yearly']
+        && data.intervalCount is number && data.intervalCount >= 1 && data.intervalCount <= 365
+        && data.startDate is string && data.startDate.size() >= 8 && data.startDate.size() <= 32
+        && data.nextRunDate is string && data.nextRunDate.size() >= 8 && data.nextRunDate.size() <= 32
+        && data.currencyCode is string && data.currencyCode.size() >= 2 && data.currencyCode.size() <= 10
+        && data.exchangeRate is number && data.exchangeRate > 0
+        && data.isActive is bool
+        && (!('endDate' in data) || data.endDate == null || (data.endDate is string && data.endDate.size() <= 32))
+        && (!('lastRunDate' in data) || data.lastRunDate == null || (data.lastRunDate is string && data.lastRunDate.size() <= 32))
+        && (!('runCount' in data) || (data.runCount is number && data.runCount >= 0))
+        && (!('autoPost' in data) || data.autoPost is bool)
+        && (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 500))
+        && (!('journalLines' in data) || (data.journalLines is list && data.journalLines.size() <= 100 && (data.journalLines.size() == 0 || data.journalLines[0] is map)))
+        && (!('voucherItems' in data) || (data.voucherItems is list && data.voucherItems.size() <= 100 && (data.voucherItems.size() == 0 || data.voucherItems[0] is map)));
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['orgId', 'actorUid', 'action', 'entityType', 'entityId', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'branchId', 'actorUid', 'actorName', 'action', 'entityType', 'entityId', 'summary', 'reason', 'beforeSnapshot', 'afterSnapshot', 'createdAt'])
+        && (!('id' in data) || isValidId(data.id))
+        && data.orgId is string && data.orgId.size() >= 1 && data.orgId.size() <= 64
+        && (!('branchId' in data) || data.branchId == null || (data.branchId is string && data.branchId.size() <= 128))
+        && data.actorUid == request.auth.uid
+        && (!('actorName' in data) || (data.actorName is string && data.actorName.size() <= 120))
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 64
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 64
+        && data.entityId is string && data.entityId.size() >= 1 && data.entityId.size() <= 128
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 300))
+        && (!('beforeSnapshot' in data) || (data.beforeSnapshot is string && data.beforeSnapshot.size() <= 2000))
+        && (!('afterSnapshot' in data) || (data.afterSnapshot is string && data.afterSnapshot.size() <= 2000))
+        && data.createdAt == request.time;
+    }
+
+    function canReadMaster(docId) {
+      return isValidId(docId) && isStaffReader() && (resource == null || belongsToTenant(existing().orgId));
+    }
+
+    function canListOrgDoc() {
+      return isSignedIn() && belongsToTenant(existing().orgId);
+    }
+
+    function canCreateMaster(docId) {
+      return isValidId(docId) && isStaffWriter()
+        && isValidMasterRecord(incoming())
+        && belongsToTenant(incoming().orgId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+    }
+
+    function canUpdateMaster(docId) {
+      return isValidId(docId) && isStaffWriter()
+        && isValidMasterRecord(incoming())
+        && belongsToTenant(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function canDeleteMaster(docId) {
+      return isValidId(docId) && isAdmin() && belongsToTenant(existing().orgId);
+    }
+
+    function canCreateFinancialWithRole(docId, roleAllowed) {
+      return isValidId(docId) && roleAllowed
+        && isValidFinancialDoc(incoming())
+        && belongsToTenant(incoming().orgId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().status != 'posted' || isPosterRole() || hasActiveRole(['LOANS_OFFICER', 'INVENTORY_MANAGER', 'STOREKEEPER', 'PURCHASING_CLERK', 'SALES_CLERK']));
+    }
+
+    function canBaseUpdateFinancial(docId) {
+      return isValidId(docId)
+        && isValidFinancialDoc(incoming())
+        && belongsToTenant(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+    }
+
+    function canStandardFinancialUpdate(roleAllowed) {
+      return (
+        (existing().status in ['draft', 'pending_review', 'approved']
+          && roleAllowed
+          && (incoming().status != 'posted' || isPosterRole() || hasActiveRole(['LOANS_OFFICER', 'INVENTORY_MANAGER', 'STOREKEEPER', 'PURCHASING_CLERK', 'SALES_CLERK'])))
+        || (existing().status == 'posted'
+            && isPosterRole()
+            && incoming().status in ['reversed', 'draft']
+            && (!('isPosted' in incoming()) || incoming().isPosted == false)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'isPosted', 'journalEntryId', 'updatedAt']))
+        || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['deletedAt', 'deletedBy', 'deletionReason', 'updatedAt']))
+        || (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['branchId', 'schemaVersion', 'updatedAt']))
+      );
+    }
+
+    function canUpdateFinancial(docId, roleAllowed) {
+      return canBaseUpdateFinancial(docId) && canStandardFinancialUpdate(roleAllowed);
+    }
+
+    function canDeleteFinancial(docId) {
+      return isValidId(docId) && isAdmin() && belongsToTenant(existing().orgId) && existing().status != 'posted' && existing().status != 'reversed';
+    }
+
+    function canCreateCommercialWithRole(docId, roleAllowed) {
+      return isValidId(docId) && roleAllowed
+        && isValidCommercialDoc(incoming())
+        && belongsToTenant(incoming().orgId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+    }
+
+    function canUpdateCommercialWithRole(docId, roleAllowed) {
+      return isValidId(docId) && roleAllowed
+        && isValidCommercialDoc(incoming())
+        && belongsToTenant(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().diff(existing()).affectedKeys().hasOnly(['deletedAt', 'deletedBy', 'deletionReason', 'updatedAt'])
+            && (isAdmin() || !('status' in existing()) || existing().status == 'draft'))
+          || !('status' in existing())
+          || !(existing().status in ['reversed', 'cancelled'])
+          || isAdmin()
+        );
+    }
+
+    function canDeleteCommercial(docId) {
+      return isValidId(docId) && isAdmin() && belongsToTenant(existing().orgId)
+        && (!('status' in existing()) || (existing().status != 'posted' && existing().status != 'reversed'));
+    }
+
+    // Users & Isolated PII
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (request.auth.uid == userId || (isAdmin() && belongsToTenant(existing().orgId)));
+      allow list: if isSignedIn() && (
+        isBootstrappedAdmin()
+        || existing().uid == request.auth.uid
+        || (hasActiveRole(['SYSTEM_ADMIN', 'AGENCY_MANAGER', 'AUDITOR']) && belongsToTenant(existing().orgId))
+      );
+      allow create: if isValidId(userId) && isSignedIn()
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().orgId == 'farmer_trust_main'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ((isBootstrappedAdmin() && incoming().role == 'SYSTEM_ADMIN')
+            || (!isBootstrappedAdmin() && incoming().role == 'READ_ONLY'));
+      allow update: if isValidId(userId) && isSignedIn()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isBootstrappedAdmin()
+            || (isAdmin() && belongsToTenant(existing().orgId))
+            || (request.auth.uid == userId
+                && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'customShortcuts', 'updatedAt'])
+                && incoming().role == existing().role
+                && incoming().status == existing().status
+                && incoming().orgId == existing().orgId));
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isSignedIn()
+          && (request.auth.uid == userId || isBootstrappedAdmin() || (isAdmin() && exists(userDocPath(userId)) && belongsToTenant(get(userDocPath(userId)).data.orgId)));
+        allow list: if isSignedIn() && (request.auth.uid == userId || isBootstrappedAdmin());
+        allow create: if isValidId(userId) && isValidId(docId) && isSignedIn()
+          && (request.auth.uid == userId || isBootstrappedAdmin() || (isAdmin() && exists(userDocPath(userId)) && belongsToTenant(get(userDocPath(userId)).data.orgId)))
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == userId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && isSignedIn()
+          && (request.auth.uid == userId || isBootstrappedAdmin() || (isAdmin() && exists(userDocPath(userId)) && belongsToTenant(get(userDocPath(userId)).data.orgId)))
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time;
+        allow delete: if false;
+      }
+    }
+
+    // Companies, Branches & Schema Migrations (Multi-Company / Tenant Isolation)
+    match /companies/{companyId} {
+      allow get: if isValidId(companyId) && isStaffReader() && (resource == null ? belongsToTenant(companyId) : belongsToTenant(existing().orgId));
+      allow list: if canListOrgDoc();
+      allow create: if isValidId(companyId) && isAdmin()
+        && isValidCompany(incoming())
+        && incoming().id == companyId
+        && incoming().orgId == companyId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(companyId) && isAdmin()
+        && isValidCompany(incoming())
+        && belongsToTenant(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /branches/{branchId} {
+      allow get: if canReadMaster(branchId);
+      allow list: if canListOrgDoc();
+      allow create: if isValidId(branchId) && isAdmin()
+        && isValidBranch(incoming())
+        && belongsToTenant(incoming().orgId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(branchId) && isAdmin()
+        && isValidBranch(incoming())
+        && belongsToTenant(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /schema_migrations/{migrationId} {
+      allow get: if canReadMaster(migrationId);
+      allow list: if canListOrgDoc();
+      allow create: if isValidId(migrationId) && isAdmin()
+        && isValidSchemaMigration(incoming())
+        && belongsToTenant(incoming().orgId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Currencies & Exchange Rate Logs
+    match /currencies/{currencyId} {
+      allow get: if canReadMaster(currencyId);
+      allow list: if canListOrgDoc();
+      allow create: if isValidId(currencyId) && isStaffWriter()
+        && isValidCurrency(incoming())
+        && belongsToTenant(incoming().orgId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(currencyId) && isStaffWriter()
+        && isValidCurrency(incoming())
+        && belongsToTenant(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if canDeleteMaster(currencyId);
+    }
+
+    match /exchange_rate_logs/{logId} {
+      allow get: if canReadMaster(logId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(logId);
+      allow update, delete: if false;
+    }
+
+    // Master Catalogs & Parties
+    match /measure_units/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /produce_items/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /supplier_groups/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /customer_groups/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /account_groups/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /chart_accounts/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId) && (!('isSystem' in existing()) || existing().isSystem != true);
+    }
+    match /cashboxes/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /farmers/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /customers/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /brokers/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /warehouses/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /warehouse_locations/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+    match /product_unit_conversions/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateMaster(docId);
+      allow update: if canUpdateMaster(docId);
+      allow delete: if canDeleteMaster(docId);
+    }
+
+    // Transactional Agency & Financial Documents
+    match /consignments/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canWriteConsignments());
+      allow update: if canBaseUpdateFinancial(docId) && (
+        canStandardFinancialUpdate(canWriteConsignments())
+        || (existing().status == 'posted'
+            && (canWriteInvoices() || canWriteWarehouseOps())
+            && incoming().status == 'posted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['soldCount', 'remainingCount', 'updatedAt']))
+      );
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /inventory_movements/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canWriteInventory());
+      allow update: if canUpdateFinancial(docId, canWriteInventory());
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /invoices/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canWriteInvoices());
+      allow update: if canBaseUpdateFinancial(docId) && (
+        canStandardFinancialUpdate(canWriteInvoices())
+        || (existing().status == 'posted'
+            && canWriteSettlements()
+            && incoming().status == 'posted'
+            && (!('isPosted' in incoming()) || incoming().isPosted == true)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['settlementId', 'updatedAt']))
+      );
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /loans/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canWriteLoans());
+      allow update: if canBaseUpdateFinancial(docId) && (
+        canStandardFinancialUpdate(canWriteLoans())
+        || (existing().status == 'posted'
+            && (canWriteLoans() || isPosterRole())
+            && incoming().status == 'posted'
+            && (!('isPosted' in incoming()) || incoming().isPosted == true)
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'remainingAmount', 'installments', 'repayments', 'settlementId', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['installments', 'updatedAt'])
+            ))
+      );
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /settlements/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canWriteSettlements());
+      allow update: if canUpdateFinancial(docId, canWriteSettlements());
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /vouchers/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canWriteVouchers());
+      allow update: if canUpdateFinancial(docId, canWriteVouchers());
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /cashbox_closures/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canWriteVouchers());
+      allow update: if canUpdateFinancial(docId, canWriteVouchers());
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /journal_entries/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateFinancialWithRole(docId, canCreateJournalEntry());
+      allow update: if canUpdateFinancial(docId, canUpdateJournalEntry());
+      allow delete: if canDeleteFinancial(docId);
+    }
+    match /recurring_templates/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if isValidId(docId)
+        && (canCreateJournalEntry() || canWriteVouchers())
+        && isValidRecurringTemplate(incoming())
+        && belongsToTenant(incoming().orgId)
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(docId)
+        && (canUpdateJournalEntry() || canCreateJournalEntry() || canWriteVouchers())
+        && isValidRecurringTemplate(incoming())
+        && belongsToTenant(existing().orgId)
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(docId) && isAdmin() && belongsToTenant(existing().orgId);
+    }
+
+    // Commercial Inventory Costing, Operations, Purchasing & Sales Documents
+    match /inventory_cost_layers/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteInventory());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteInventory());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /stock_reservations/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteCommercialSales() || canWriteWarehouseOps());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteCommercialSales() || canWriteWarehouseOps());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /stock_transfers/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /stock_counts/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /inventory_adjustments/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /ownership_conversions/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteWarehouseOps());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /purchase_requests/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWritePurchasing());
+      allow update: if canUpdateCommercialWithRole(docId, canWritePurchasing());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /purchase_orders/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWritePurchasing());
+      allow update: if canUpdateCommercialWithRole(docId, canWritePurchasing());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /goods_receipts/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWritePurchasing() || canWriteWarehouseOps());
+      allow update: if canUpdateCommercialWithRole(docId, canWritePurchasing() || canWriteWarehouseOps());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /purchase_invoices/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWritePurchasing());
+      allow update: if canUpdateCommercialWithRole(docId, canWritePurchasing());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /purchase_returns/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWritePurchasing());
+      allow update: if canUpdateCommercialWithRole(docId, canWritePurchasing());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /supplier_notes/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWritePurchasing());
+      allow update: if canUpdateCommercialWithRole(docId, canWritePurchasing());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /sales_quotations/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteCommercialSales());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteCommercialSales());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /sales_orders/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteCommercialSales());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteCommercialSales());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /sales_deliveries/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteCommercialSales() || canWriteWarehouseOps());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteCommercialSales() || canWriteWarehouseOps());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /commercial_sales_invoices/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteCommercialSales());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteCommercialSales());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /sales_returns/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, canWriteCommercialSales());
+      allow update: if canUpdateCommercialWithRole(docId, canWriteCommercialSales());
+      allow delete: if canDeleteCommercial(docId);
+    }
+    match /document_sequences/{docId} {
+      allow get: if canReadMaster(docId);
+      allow list: if canListOrgDoc();
+      allow create: if canCreateCommercialWithRole(docId, isStaffWriter());
+      allow update: if canUpdateCommercialWithRole(docId, isStaffWriter());
+      allow delete: if canDeleteCommercial(docId);
+    }
+
+    // Immutable Audit Logs
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isStaffReader() && (resource == null || belongsToTenant(existing().orgId));
+      allow list: if canListOrgDoc();
+      allow create: if isValidId(logId) && isStaffWriter() && belongsToTenant(incoming().orgId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+
+    // Connection test doc
+    match /test/connection {
+      allow read: if isSignedIn();
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "FARMER TRUST ERP",
+  "description": "منظومة FARMER TRUST ERP الموحدة لإدارة وكالات أمانات المزارعين والنشاط التجاري والمبيعات والمشتريات والمخازن",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

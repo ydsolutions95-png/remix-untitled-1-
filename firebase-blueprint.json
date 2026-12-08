@@ -1,0 +1,487 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ERP user profile with role, scoping, and status",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "SYSTEM_ADMIN",
+            "AGENCY_MANAGER",
+            "BRANCH_MANAGER",
+            "RECEIVING_CLERK",
+            "SALES_CLERK",
+            "INVENTORY_MANAGER",
+            "PURCHASING_MANAGER",
+            "PURCHASING_CLERK",
+            "SALES_MANAGER",
+            "STOREKEEPER",
+            "INVENTORY_AUDITOR",
+            "FINANCE_REVIEWER",
+            "ACCOUNTANT",
+            "CASHIER",
+            "LOANS_OFFICER",
+            "SETTLEMENTS_OFFICER",
+            "BROKERS_OFFICER",
+            "AUDITOR",
+            "READ_ONLY"
+          ]
+        },
+        "status": { "type": "string", "enum": ["active", "inactive", "suspended"] },
+        "branch": { "type": "string", "maxLength": 100 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "allowedOrgIds": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+        "allowedBranchIds": { "type": "array", "items": { "type": "string", "maxLength": 128 } },
+        "allowedWarehouseIds": { "type": "array", "items": { "type": "string", "maxLength": 128 } },
+        "maxDiscountPercent": { "type": "number" },
+        "maxApprovalAmount": { "type": "number" },
+        "customPermissions": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+        "customShortcuts": { "type": "array", "items": { "type": "string", "maxLength": 64 } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "role", "status", "orgId", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Private PII for ERP users (email, phone)",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 180 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "Currency": {
+      "title": "Currency",
+      "description": "Supported currency and current exchange rate",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "maxLength": 10 },
+        "name": { "type": "string", "maxLength": 80 },
+        "symbol": { "type": "string", "maxLength": 16 },
+        "fractionName": { "type": "string", "maxLength": 40 },
+        "exchangeRate": { "type": "number" },
+        "isDefault": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "schemaVersion": { "type": "number" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 },
+        "deletionReason": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "symbol", "exchangeRate", "isDefault", "isActive", "orgId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MasterRecord": {
+      "title": "MasterRecord",
+      "description": "Master catalog record (units, items, groups, cashboxes, accounts, parties, warehouses, conversions)",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 64 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "schemaVersion": { "type": "number" },
+        "code": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 160 },
+        "isActive": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 },
+        "deletionReason": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "name", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FinancialDocument": {
+      "title": "FinancialDocument",
+      "description": "Transactional ERP document (consignment, invoice, loan, settlement, voucher, journal entry)",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 64 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "schemaVersion": { "type": "number" },
+        "docNo": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["draft", "pending_review", "approved", "posted", "cancelled", "reversed"] },
+        "isPosted": { "type": "boolean" },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 },
+        "deletionReason": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CommercialDocument": {
+      "title": "CommercialDocument",
+      "description": "Commercial purchasing, sales, warehouse transfer, count, adjustment, conversion, reservation, cost layer, or sequence document",
+      "type": "object",
+      "properties": {
+        "orgId": { "type": "string", "maxLength": 64 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "schemaVersion": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": [
+            "draft", "pending_review", "approved", "posted", "cancelled", "reversed",
+            "partially_received", "received", "partially_delivered", "delivered", "invoiced", "converted",
+            "in_transit", "counted", "active", "partially_consumed", "consumed", "released", "exhausted"
+          ]
+        },
+        "deletedAt": { "type": "string", "maxLength": 64 },
+        "deletedBy": { "type": "string", "maxLength": 128 },
+        "deletionReason": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable audit trail for sensitive operations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 64 },
+        "entityType": { "type": "string", "maxLength": 64 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "reason": { "type": "string", "maxLength": 300 },
+        "beforeSnapshot": { "type": "string", "maxLength": 2000 },
+        "afterSnapshot": { "type": "string", "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orgId", "actorUid", "action", "entityType", "entityId", "summary", "createdAt"]
+    },
+    "Company": {
+      "title": "Company",
+      "description": "Isolated tenant company entity identified by UUID",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 160 },
+        "taxNo": { "type": "string", "maxLength": 64 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 240 },
+        "defaultCurrencyCode": { "type": "string", "maxLength": 10 },
+        "enableInvoiceFees": { "type": "boolean" },
+        "allowEditInvoiceFees": { "type": "boolean" },
+        "defaultInvoiceFee": { "type": "number" },
+        "showInvoiceLineDate": { "type": "boolean" },
+        "postWithdrawalsAsLumpSum": { "type": "boolean" },
+        "showCollectorsInCashboxes": { "type": "boolean" },
+        "enterKeyNavigation": { "type": "boolean" },
+        "autoPostEntries": { "type": "boolean" },
+        "mainCashboxAccountId": { "type": "string", "maxLength": 128 },
+        "cashShortageAccountId": { "type": "string", "maxLength": 128 },
+        "cashSurplusAccountId": { "type": "string", "maxLength": 128 },
+        "invoiceExpenseRules": { "type": "array", "items": { "type": "object" } },
+        "backupSchedule": { "type": "object" },
+        "defaultInventoryValuationMethod": { "type": "string", "enum": ["moving_avg", "fifo"] },
+        "allowNegativeCommercialStock": { "type": "boolean" },
+        "autoReserveOnSalesOrder": { "type": "boolean" },
+        "requireGrnBeforePurchaseInvoice": { "type": "boolean" },
+        "defaultCommercialInventoryAccountId": { "type": "string", "maxLength": 128 },
+        "defaultCommercialApAccountId": { "type": "string", "maxLength": 128 },
+        "defaultGrniAccountId": { "type": "string", "maxLength": 128 },
+        "defaultCommercialSalesAccountId": { "type": "string", "maxLength": 128 },
+        "defaultSalesReturnAccountId": { "type": "string", "maxLength": 128 },
+        "defaultCogsAccountId": { "type": "string", "maxLength": 128 },
+        "defaultInventoryVarianceAccountId": { "type": "string", "maxLength": 128 },
+        "enableCommercialLineDiscount": { "type": "boolean" },
+        "enableCommercialLineTax": { "type": "boolean" },
+        "defaultDocumentFromDate": { "type": "string", "maxLength": 32 },
+        "defaultDocumentToDate": { "type": "string", "maxLength": 32 },
+        "isActive": { "type": "boolean" },
+        "schemaVersion": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "code", "name", "defaultCurrencyCode", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Company branch and default warehouse",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "code": { "type": "string", "maxLength": 32 },
+        "name": { "type": "string", "maxLength": 160 },
+        "city": { "type": "string", "maxLength": 100 },
+        "warehouseName": { "type": "string", "maxLength": 160 },
+        "isMain": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "schemaVersion": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "code", "name", "isMain", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "SchemaMigration": {
+      "title": "SchemaMigration",
+      "description": "Applied database schema migration record per tenant",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "version": { "type": "number" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 300 },
+        "appliedAt": { "type": "string", "format": "date-time" },
+        "appliedBy": { "type": "string", "maxLength": 120 },
+        "affectedCount": { "type": "number" },
+        "status": { "type": "string", "enum": ["applied"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "version", "name", "description", "appliedAt", "appliedBy", "affectedCount", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RecurringTemplate": {
+      "title": "RecurringTemplate",
+      "description": "Recurring journal entry or receipt/payment voucher template",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "orgId": { "type": "string", "maxLength": 64 },
+        "branchId": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 160 },
+        "kind": { "type": "string", "enum": ["journal_entry", "receipt_voucher", "payment_voucher"] },
+        "frequency": { "type": "string", "enum": ["daily", "weekly", "monthly", "quarterly", "yearly"] },
+        "intervalCount": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "nextRunDate": { "type": "string", "maxLength": 32 },
+        "lastRunDate": { "type": "string", "maxLength": 32 },
+        "runCount": { "type": "number" },
+        "currencyCode": { "type": "string", "maxLength": 10 },
+        "exchangeRate": { "type": "number" },
+        "autoPost": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "journalLines": { "type": "array", "items": { "type": "object" } },
+        "voucherItems": { "type": "array", "items": { "type": "object" } },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "name", "kind", "frequency", "intervalCount", "startDate", "nextRunDate", "currencyCode", "exchangeRate", "isActive", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "ERP user roles and operational status"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII for ERP users"
+    },
+    "/currencies/{currencyId}": {
+      "schema": { "$ref": "#/entities/Currency" },
+      "description": "Agency currencies and current exchange rates"
+    },
+    "/exchange_rate_logs/{logId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Historical exchange rate snapshots"
+    },
+    "/measure_units/{unitId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Agricultural produce measure units"
+    },
+    "/produce_items/{itemId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Unified agricultural and commercial product catalog"
+    },
+    "/supplier_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Farmer and supplier groups"
+    },
+    "/customer_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Credit customer groups"
+    },
+    "/account_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Chart of accounts groups"
+    },
+    "/chart_accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Hierarchical chart of accounts"
+    },
+    "/cashboxes/{cashboxId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Cashboxes and bank accounts"
+    },
+    "/farmers/{farmerId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Farmers and commercial suppliers directory"
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Traders and credit customers directory"
+    },
+    "/brokers/{brokerId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Brokers and agency staff directory"
+    },
+    "/consignments/{consignmentId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Farmer consignment receiving documents"
+    },
+    "/inventory_movements/{movementId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Consignment and agency inventory movements"
+    },
+    "/invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Consignment sales invoices (cash, credit, mixed)"
+    },
+    "/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Cash and in-kind farmer loans and repayments"
+    },
+    "/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Instant and periodic farmer settlements"
+    },
+    "/vouchers/{voucherId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Receipt and payment vouchers (supports batchId multi-line)"
+    },
+    "/cashbox_closures/{closureId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Daily cashbox closures and bank reconciliations"
+    },
+    "/journal_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/FinancialDocument" },
+      "description": "Double-entry accounting journal entries"
+    },
+    "/recurring_templates/{templateId}": {
+      "schema": { "$ref": "#/entities/RecurringTemplate" },
+      "description": "Recurring templates for periodic journal entries and vouchers"
+    },
+    "/warehouses/{warehouseId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Warehouses and storage locations"
+    },
+    "/warehouse_locations/{locationId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Bins, aisles, and quarantine bays inside warehouses"
+    },
+    "/product_unit_conversions/{conversionId}": {
+      "schema": { "$ref": "#/entities/MasterRecord" },
+      "description": "Per-product unit conversions to base units"
+    },
+    "/inventory_cost_layers/{layerId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "FIFO / Moving-Average commercial inventory cost layers"
+    },
+    "/stock_reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial stock reservations linked to sales orders"
+    },
+    "/stock_transfers/{transferId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Inter-warehouse inventory transfers"
+    },
+    "/stock_counts/{countId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Physical warehouse stock counts and variances"
+    },
+    "/inventory_adjustments/{adjustmentId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Surplus, shortage, damage, expiry, and opening stock adjustments"
+    },
+    "/ownership_conversions/{conversionId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Farmer consignment to agency-owned inventory conversions"
+    },
+    "/purchase_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Internal purchase requisitions"
+    },
+    "/purchase_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Approved commercial purchase orders"
+    },
+    "/goods_receipts/{receiptId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Goods receipt notes (GRN) with GRNI accounting"
+    },
+    "/purchase_invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Supplier purchase invoices with landed expense allocation"
+    },
+    "/purchase_returns/{returnId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial purchase returns"
+    },
+    "/supplier_notes/{noteId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial supplier debit and credit notes"
+    },
+    "/sales_quotations/{quotationId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial customer sales quotations"
+    },
+    "/sales_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial customer sales orders with reservations"
+    },
+    "/sales_deliveries/{deliveryId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial warehouse delivery notes"
+    },
+    "/commercial_sales_invoices/{invoiceId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial trading sales invoices with COGS"
+    },
+    "/sales_returns/{returnId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Commercial customer sales returns"
+    },
+    "/document_sequences/{sequenceId}": {
+      "schema": { "$ref": "#/entities/CommercialDocument" },
+      "description": "Atomic per-tenant document numbering sequences"
+    },
+    "/companies/{companyId}": {
+      "schema": { "$ref": "#/entities/Company" },
+      "description": "Isolated tenant companies"
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "Company branches scoped by orgId"
+    },
+    "/schema_migrations/{migrationId}": {
+      "schema": { "$ref": "#/entities/SchemaMigration" },
+      "description": "Immutable applied schema migrations per tenant"
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Immutable ERP audit logs"
+    }
+  }
+}
