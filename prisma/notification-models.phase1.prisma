@@ -1,0 +1,301 @@
+// ─── Notification Module (Phase 1) ─────────────────────────────────────────
+
+model NotificationProvider {
+  id             String   @id @default(uuid())
+  orgId          String
+  schemaVersion  Int      @default(2)
+  channel        String // "whatsapp" | "sms"
+  providerName   String // e.g. "meta_cloud", "budgetsms"
+  displayName    String   @default("")
+  configRef      String   @default("") // reference to server-side secret (never the secret itself)
+  isActive       Boolean  @default(false)
+  isDefault      Boolean  @default(false)
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      String?
+  deletedBy      String?
+  deletionReason String?
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@index([orgId, channel, deletedAt])
+  @@map("notification_providers")
+}
+
+model NotificationTemplate {
+  id             String   @id @default(uuid())
+  orgId          String
+  schemaVersion  Int      @default(2)
+  name           String
+  code           String
+  category       String // financial | operational | summary | promotional | custom
+  description    String   @default("")
+  content        String
+  channel        String // "whatsapp" | "sms" | "both"
+  language       String   @default("ar")
+  variables      Json     @default("[]")
+  status         String   @default("draft") // draft | active | disabled
+  version        Int      @default(1)
+  metaApproval   String   @default("") // WhatsApp/Meta template approval status
+  createdBy      String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  deletedAt      String?
+  deletedBy      String?
+  deletionReason String?
+
+  company  Company                       @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+  versions NotificationTemplateVersion[]
+
+  @@unique([orgId, code, version])
+  @@index([orgId, category, deletedAt])
+  @@map("notification_templates")
+}
+
+model NotificationTemplateVersion {
+  id         String   @id @default(uuid())
+  orgId      String
+  templateId String
+  version    Int
+  content    String
+  variables  Json     @default("[]")
+  status     String   @default("draft")
+  createdBy  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  template NotificationTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  company  Company              @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@unique([templateId, version])
+  @@index([orgId])
+  @@map("notification_template_versions")
+}
+
+model PartyNotificationPreference {
+  id                   String   @id @default(uuid())
+  orgId                String
+  schemaVersion        Int      @default(2)
+  partyType            String // farmer | customer | supplier | broker | employee
+  partyId              String
+  primaryPhone         String   @default("")
+  whatsappPhone        String   @default("")
+  smsPhone             String   @default("")
+  phoneVerified        Boolean  @default(false)
+  notificationsEnabled Boolean  @default(true)
+  primaryChannel       String   @default("whatsapp") // whatsapp | sms
+  fallbackChannel      String   @default("none") // whatsapp | sms | none
+  financialEnabled     Boolean  @default(true)
+  operationalEnabled   Boolean  @default(true)
+  dailySummaryEnabled  Boolean  @default(false)
+  remindersEnabled     Boolean  @default(true)
+  promotionalEnabled   Boolean  @default(false) // requires independent explicit consent
+  dailySummaryTime     String   @default("18:00")
+  preferredLanguage    String   @default("ar")
+  consentDate          String?
+  consentSource        String   @default("")
+  unsubscribeDate      String?
+  createdBy            String
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  deletedAt            String?
+  deletedBy            String?
+  deletionReason       String?
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@unique([orgId, partyType, partyId])
+  @@index([orgId, partyType, deletedAt])
+  @@map("party_notification_preferences")
+}
+
+model NotificationConsent {
+  id          String   @id @default(uuid())
+  orgId       String
+  partyType   String
+  partyId     String
+  messageType String // financial | operational | summary | promotional | reminder
+  granted     Boolean
+  channel     String
+  source      String   @default("") // verbal | written | form | system
+  grantedAt   String
+  revokedAt   String?
+  createdBy   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deletedAt   String?
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@index([orgId, partyType, partyId])
+  @@map("notification_consents")
+}
+
+model NotificationRule {
+  id              String   @id @default(uuid())
+  orgId           String
+  schemaVersion   Int      @default(2)
+  name            String
+  eventType       String // e.g. INVOICE_POSTED, PAYMENT_RECEIVED
+  documentType    String   @default("")
+  targetPartyType String // farmer | customer | supplier | broker | all
+  conditions      Json     @default("{}")
+  templateId      String
+  sendMode        String   @default("immediate") // immediate | daily_summary | scheduled | manual
+  scheduleSpec    String   @default("")
+  channel         String   @default("party_preference") // whatsapp | sms | party_preference
+  priority        Int      @default(5)
+  isActive        Boolean  @default(true)
+  createdBy       String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  deletedAt       String?
+  deletedBy       String?
+  deletionReason  String?
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@index([orgId, eventType, isActive])
+  @@map("notification_rules")
+}
+
+model NotificationQueue {
+  id           String    @id @default(uuid())
+  orgId        String
+  messageId    String    @unique // idempotency key: dedupes retries & re-emitted events
+  partyType    String
+  partyId      String
+  templateId   String?
+  category     String
+  channel      String
+  payload      Json
+  priority     Int       @default(5)
+  status       String    @default("pending") // pending | processing | sent | failed | cancelled
+  scheduledFor DateTime?
+  attempts     Int       @default(0)
+  maxAttempts  Int       @default(3)
+  createdBy    String    @default("system")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  deletedAt    String?
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@index([orgId, status, scheduledFor])
+  @@map("notification_queue")
+}
+
+model NotificationAttempt {
+  id                String   @id @default(uuid())
+  orgId             String
+  messageId         String
+  channel           String
+  provider          String
+  status            String // success | failed | unknown | skipped
+  providerMessageId String   @default("")
+  errorCode         String   @default("")
+  errorText         String   @default("")
+  attemptedAt       DateTime @default(now())
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@index([orgId, messageId])
+  @@map("notification_attempts")
+}
+
+model NotificationLog {
+  id                String   @id @default(uuid())
+  orgId             String
+  messageId         String
+  partyType         String
+  partyId           String
+  partyPhone        String   @default("")
+  category          String
+  templateId        String?
+  templateCode      String   @default("")
+  primaryChannel    String
+  usedChannel       String
+  status            String // sent | failed | pending
+  deliveryStatus    String   @default("") // delivered | read | undelivered (when provider reports)
+  providerMessageId String   @default("")
+  attempts          Int      @default(0)
+  failureReason     String   @default("")
+  triggeredBy       String   @default("") // rule id or employee uid
+  campaignId        String?
+  sentAt            DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  deletedAt         String?
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@index([orgId, partyId, sentAt])
+  @@index([orgId, status])
+  @@map("notification_logs")
+}
+
+model NotificationCampaign {
+  id             String    @id @default(uuid())
+  orgId          String
+  schemaVersion  Int       @default(2)
+  name           String
+  category       String
+  templateId     String
+  audienceFilter Json      @default("{}")
+  recipientCount Int       @default(0)
+  channel        String    @default("party_preference")
+  status         String    @default("draft") // draft | pending_approval | approved | sent | cancelled
+  createdBy      String
+  approvedBy     String?
+  approvedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      String?
+  deletedBy      String?
+  deletionReason String?
+
+  company    Company                         @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+  recipients NotificationCampaignRecipient[]
+
+  @@index([orgId, status])
+  @@map("notification_campaigns")
+}
+
+model NotificationCampaignRecipient {
+  id            String    @id @default(uuid())
+  orgId         String
+  campaignId    String
+  partyType     String
+  partyId       String
+  partyName     String    @default("")
+  phone         String    @default("")
+  channel       String    @default("")
+  status        String    @default("pending") // pending | sent | failed | skipped_no_consent
+  failureReason String    @default("")
+  sentAt        DateTime?
+
+  campaign NotificationCampaign @relation(fields: [campaignId], references: [id], onDelete: Restrict)
+  company  Company              @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@index([orgId, campaignId])
+  @@map("notification_campaign_recipients")
+}
+
+model NotificationDailySummary {
+  id          String   @id @default(uuid())
+  orgId       String
+  partyType   String
+  partyId     String
+  summaryDate String // YYYY-MM-DD in company timezone
+  aggregation Json     @default("{}")
+  status      String   @default("pending") // pending | sent | skipped | failed
+  messageId   String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company Company @relation(fields: [orgId], references: [orgId], onDelete: Restrict)
+
+  @@unique([orgId, partyType, partyId, summaryDate])
+  @@index([orgId, summaryDate])
+  @@map("notification_daily_summaries")
+}
